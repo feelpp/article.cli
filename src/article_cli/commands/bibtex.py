@@ -1,5 +1,5 @@
 """
-Zotero BibTeX update command.
+BibTeX updates and CSL JSON snapshots for Antora.
 """
 
 import argparse
@@ -30,7 +30,10 @@ def add_parser(subparsers: Any) -> None:
     )
     _add_update_arguments(update_parser)
     update_parser.add_argument(
-        "--format", choices=["bibtex", "csl-json"], default="bibtex"
+        "--format",
+        choices=["bibtex", "csl-json"],
+        default="bibtex",
+        help="Choose the bibliography format (default: bibtex)",
     )
     update_parser.add_argument(
         "--from-csl", help="Import a local CSL JSON array offline"
@@ -42,7 +45,7 @@ def add_parser(subparsers: Any) -> None:
         "--recursive", action="store_true", help="Include child collections in CSL JSON"
     )
     update_parser.add_argument(
-        "--lock", help="Editorial key registry outside Antora modules"
+        "--lock", help="Editorial key registry (required for Zotero CSL group reads)"
     )
     update_parser.set_defaults(handler=run)
 
@@ -87,7 +90,7 @@ def _add_update_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--check",
         action="store_true",
-        help="Check whether bibliography files are up to date without writing files",
+        help="Compare without writing. CSL JSON checks run offline without a source.",
     )
     parser.add_argument(
         "--check-citations",
@@ -102,7 +105,7 @@ def _add_update_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def run(args: argparse.Namespace, config: Config) -> int:
-    """Handle the update-bibtex command."""
+    """Run bib update or its BibTeX alias. Return 1 on error or stale files."""
     try:
         service = BibliographyService(config, updater_cls=ZoteroBibTexUpdater)
         success = service.update(

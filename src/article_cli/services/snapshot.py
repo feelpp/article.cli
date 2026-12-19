@@ -13,7 +13,7 @@ from typing import Any
 from urllib.parse import unquote, urlsplit
 
 from ..reporting import print_info
-from ..zotero_collections import group_items
+from ..zotero_collections import group_items, validate_selection
 
 _KEY = re.compile(r"[A-Za-z][A-Za-z0-9._-]*")
 _GROUP_ITEM = re.compile(
@@ -31,6 +31,28 @@ def _text(value: Any) -> str:
     if not isinstance(value, str) or not value.strip() or _PRIVATE.search(value):
         raise ValueError("Unsafe or empty CSL text")
     return value.strip()
+
+
+def _public_url(url: str, key: str) -> str:
+    """Validate the URL without echoing parser errors containing input data."""
+    try:
+        parsed = urlsplit(url)
+        host = parsed.hostname or ""
+        port = parsed.port
+        path = unquote(parsed.path, errors="strict")
+    except ValueError:
+        raise ValueError(f"Unsafe URL for {key}") from None
+    if (
+        parsed.scheme != "https"
+        or parsed.username is not None
+        or port is not None
+        or not re.fullmatch(r"(?:[a-z0-9-]+\.)+[a-z]{2,}", host)
+        or host.endswith((".local", ".internal", ".localhost", ".test"))
+        or re.search(r"[\s\\<>?#]|%(?![0-9a-fA-F]{2})", url)
+        or _PRIVATE.search(path)
+    ):
+        raise ValueError(f"Unsafe URL for {key}")
+    return url
 
 
 def _metadata(row: dict[str, Any], key: str) -> dict[str, Any]:
@@ -54,6 +76,8 @@ def _metadata(row: dict[str, Any], key: str) -> dict[str, Any]:
             item[field] = _text(row[field])
     for role in ("author", "editor"):
         if role in row:
+            if not isinstance(row[role], list):
+                raise ValueError(f"Invalid {role} list for {key}")
             names = []
             for name in row[role]:
                 parts = {
@@ -71,7 +95,7 @@ def _metadata(row: dict[str, Any], key: str) -> dict[str, Any]:
                     raise ValueError(f"Missing name for {key}")
                 names.append(parts)
             item[role] = names
-    if row.get("issued"):
+    if "issued" in row:
         dates = row["issued"]["date-parts"]
         if not isinstance(dates, list) or not 1 <= len(dates) <= 2:
             raise ValueError(f"Invalid issued date for {key}")
@@ -92,31 +116,18 @@ def _metadata(row: dict[str, Any], key: str) -> dict[str, Any]:
             row["DOI"].strip(),
             flags=re.I,
         )
-        doi = unquote(doi).lower()
+        # A second import and the renderer must see the same DOI. Reject
+        # residual escapes instead of decoding a different identifier later.
+        doi = unquote(doi, errors="strict").lower()
         if (
-            not re.fullmatch(r"10\.[0-9]{4,9}/[^\s<>?#\\]+", doi)
+            not re.fullmatch(r"10\.[0-9]{4,9}/[^\s<>?#%\\]+", doi)
             or _PRIVATE.search(doi)
             or any(p in {".", ".."} for p in doi.split("/"))
         ):
             raise ValueError(f"Invalid DOI for {key}")
         item["DOI"] = doi
     elif row.get("URL"):
-        url = row["URL"]
-        parsed = urlsplit(url)
-        host = parsed.hostname or ""
-        if (
-            parsed.scheme != "https"
-            or parsed.username is not None
-            or parsed.port is not None
-            or not re.fullmatch(r"(?:[a-z0-9-]+\.)+[a-z]{2,}", host)
-            or host.endswith((".local", ".internal", ".localhost", ".test"))
-            or parsed.query
-            or parsed.fragment
-            or re.search(r"[\s\\<>?#]", url)
-            or _PRIVATE.search(unquote(parsed.path))
-        ):
-            raise ValueError(f"Unsafe URL for {key}")
-        item["URL"] = url
+        item["URL"] = _public_url(row["URL"], key)
     return item
 
 
@@ -160,9 +171,7 @@ def _save(files: dict[Path, bytes], check: bool) -> bool:
             temporary.unlink(missing_ok=True)
 
 
-def _snapshot(
-    args: argparse.Namespace, output: Path, lock: Path | None, check: bool
-) -> bool:
+def _registry(lock: Path | None) -> tuple[dict[str, str], dict[str, str]]:
     registry = _read(lock) if lock and lock.exists() else {}
     owners: dict[str, str] = {}
     for ident, key in registry.items():
@@ -176,9 +185,38 @@ def _snapshot(
         ):
             raise ValueError("Invalid registry or duplicate editorial key")
         owners[key] = ident
+    return registry, owners
 
+
+def _local_identity(
+    row: dict[str, Any], owners: dict[str, str] | None, *, offline: bool
+) -> tuple[str, str]:
+    """Resolve the source identity and suggested key before registry lookup."""
+    if type(row["id"]) not in (str, int):
+        raise ValueError("Expected a string or integer CSL id")
+    ident = str(row["id"])
+    match = _GROUP_ITEM.fullmatch(ident)
+    if match:
+        group, item = match.groups()
+        suggested = row.get("citation-key") or "z" + item
+        return f"groups/{group}/items/{item}", suggested
+
+    if not offline and not _KEY.fullmatch(ident):
+        ident = row.get("citation-key", "")
+    if not _KEY.fullmatch(ident):
+        raise ValueError("Provide a stable CSL id or Zotero group item URI")
+    if offline and owners is not None:
+        if ident not in owners:
+            raise ValueError(f"Unregistered key {ident}")
+        return owners[ident], ident
+    return "local:" + ident, ident
+
+
+def _snapshot(
+    args: argparse.Namespace, output: Path, lock: Path | None, check: bool
+) -> bool:
+    registry, owners = _registry(lock)
     rows = []
-    offline = not args.from_csl and not args.group_id
     if args.group_id:
         remote = group_items(
             args.group_id, args.collection, args.collection_path, args.recursive
@@ -191,25 +229,10 @@ def _snapshot(
         if not isinstance(source, list):
             raise ValueError("Expected a CSL JSON array")
         for row in source:
-            ident = str(row["id"])
-            match = _GROUP_ITEM.fullmatch(ident)
-            if match:
-                rows.append(
-                    (
-                        f"groups/{match[1]}/items/{match[2]}",
-                        row,
-                        row.get("citation-key") or "z" + match[2],
-                    )
-                )
-            else:
-                if not offline and not _KEY.fullmatch(ident):
-                    ident = row.get("citation-key", "")
-                if not _KEY.fullmatch(ident):
-                    raise ValueError("Provide a stable CSL id or Zotero group item URI")
-                owner = owners.get(ident) if offline and lock else "local:" + ident
-                if owner is None:
-                    raise ValueError(f"Unregistered key {ident}")
-                rows.append((owner, row, ident))
+            ident, suggested = _local_identity(
+                row, owners if lock else None, offline=not args.from_csl
+            )
+            rows.append((ident, row, suggested))
     if not rows:
         raise ValueError("Refusing to replace a bibliography with an empty export")
 
@@ -236,9 +259,15 @@ def _snapshot(
 def update_snapshot(args: argparse.Namespace, *, dry_run: bool, check: bool) -> bool:
     """Import, refresh or check a component bibliography.
 
-    A dry run only checks the plan. Checking without a source is offline.
-    A group refresh requires an explicit collection and stable key registry.
-    Return False for stale files. Never report raw request or file contents.
+    Accept the parsed arguments of ``bib update --format csl-json``.
+    A dry run checks the plan without reading the bibliography or Zotero.
+    A check without a source validates the local snapshot. With a source it
+    compares the files with a fresh import. Neither mode writes files.
+
+    Return False for a mismatch and True for a valid plan or successful
+    operation. Raise ValueError for invalid data or file errors and
+    RuntimeError for unavailable or unstable group reads. Updates replace
+    each file atomically, starting with the registry to reserve new keys.
     """
     if any(
         (
@@ -255,14 +284,9 @@ def update_snapshot(args: argparse.Namespace, *, dry_run: bool, check: bool) -> 
     output = Path(args.output or "references.csl.json")
     lock = Path(args.lock) if args.lock else None
     if args.group_id:
-        if (
-            not lock
-            or args.from_csl
-            or bool(args.collection) == bool(args.collection_path)
-        ):
-            raise ValueError(
-                "Provide --lock and either --collection or --collection-path"
-            )
+        if not lock or args.from_csl:
+            raise ValueError("Group updates require --lock and exclude --from-csl")
+        validate_selection(args.group_id, args.collection, args.collection_path)
     elif (
         args.collection
         or args.collection_path

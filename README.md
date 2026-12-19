@@ -279,9 +279,15 @@ article-cli update-bibtex
 #### Offline bibliographies for Antora
 
 BibTeX remains the default. Start with a local CSL JSON array in `export.json`.
-Use an editorial `id` such as `cahn1961` or a Zotero group item URI. Supply
-a title and CSL type. For other IDs, supply an explicit stable `citation-key`.
-Review metadata before committing the snapshot.
+For a minimal example, save this array as `export.json` in an empty directory.
+
+```json
+[{"id":"cahn1961","type":"article-journal","title":"On spinodal decomposition","DOI":"10.1016/0001-6160(61)90182-1"}]
+```
+
+Each entry needs a title, a CSL type and an ID. Use an editorial ID or a
+Zotero group item URI. For numeric IDs, supply a stable `citation-key`.
+Review the metadata before committing the snapshot.
 
 ```bash
 out=toolboxes/modules/ROOT/partials/references.csl.json
@@ -290,12 +296,15 @@ article-cli bib update --format csl-json --from-csl export.json --output "$out" 
 article-cli bib update --format csl-json --check --output "$out" --lock "$keys"
 ```
 
-The second command checks canonical bytes and registered keys offline.
+The first command creates the snapshot and registers `local:cahn1961` as
+`cahn1961`. The second checks canonical bytes and registered keys offline.
 With a source, `--check` compares against that source without writing
 (exit 1 for differences or errors). `--dry-run` only checks the plan.
 Keep both files in version control. Only cite the public ID in AsciiDoc,
 for example `cite:cahn1961[]`, with one `references::[]` block per citing page.
-The site needs the Feel++ citations extension. Site builds never run a refresh.
+Use [the Feel++ citations extension](https://github.com/feelpp/feelpp-asciidoctor-extensions/releases/tag/v1.2.0)
+to render references. The [site-wide cited works index](https://github.com/feelpp/feelpp-antora-extensions/releases/tag/v1.2.0)
+is optional. Site builds never run a refresh.
 
 To refresh from a group, select a root by key. For example, try the public
 DG collection in a separate directory.
@@ -315,6 +324,10 @@ with the verified `groups/4678293/items/XXXXXXXX` identity, keeping the value.
 Review removals and resolve duplicate IDs or normalized DOIs before syncing.
 Use public HTTPS links without credentials, queries or fragments. The exporter
 prefers a DOI and omits notes, attachments, annotations and private fields.
+Use plain DOIs or a single layer of URL encoding. Malformed escapes and
+residual percent signs in DOIs fail validation. A failed validation leaves
+both files unchanged. Each file is replaced atomically, starting with the
+registry. If the second replacement fails, rerun the update to finish it.
 
 ### LaTeX Compilation
 

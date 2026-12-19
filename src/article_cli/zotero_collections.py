@@ -98,6 +98,22 @@ class _Reader:
         return records
 
 
+def validate_selection(group: str, key: str | None, path: str | None) -> None:
+    """Raise ValueError for invalid group or collection syntax without network I/O.
+
+    Choose exactly one eight-character key or slash-separated path. Only a
+    group read can establish whether that selector exists and is unique.
+    """
+    if not re.fullmatch(r"[1-9][0-9]*", group):
+        raise ValueError("Invalid Zotero group")
+    if (key is None) == (path is None):
+        raise ValueError("Provide either --collection or --collection-path")
+    if key is not None and not KEY.fullmatch(key):
+        raise ValueError("Invalid Zotero collection key")
+    if path is not None and any(not part.strip() for part in path.split("/")):
+        raise ValueError("Empty collection path segment")
+
+
 def _select(
     tree: dict[str, Any], key: str | None, path: str | None, recursive: bool
 ) -> list[str]:
@@ -121,10 +137,12 @@ def _select(
         raise ValueError("Unknown collection key")
     selected = [key]
     if recursive:
+        seen = {key}
         for node in selected:
             for child in sorted(children.get(node, [])):
-                if child in selected:
+                if child in seen:
                     raise ValueError("Cyclic collection hierarchy")
+                seen.add(child)
                 selected.append(child)
     return selected
 
@@ -134,11 +152,15 @@ def group_items(
 ) -> dict[str, Any]:
     """Read top-level CSL items by collection key or exact path.
 
-    Return one entry per Zotero item key. Restart a changing library from
-    the first page and fail closed on missing metadata or inconsistent rows.
+    Supply the numeric group ID as a string and exactly one selector.
+    Include the root and, when recursive, all descendants. Read anonymously
+    first and retry denied requests with ZOTERO_API_KEY when available.
+
+    Return one CSL object per Zotero item key. Raise ValueError for invalid
+    selectors or incomplete data and RuntimeError for access failures or
+    exhausted retries. A version change restarts the entire group read.
     """
-    if not re.fullmatch(r"[1-9][0-9]*", group):
-        raise ValueError("Invalid Zotero group")
+    validate_selection(group, key, path)
     for _ in range(3):
         reader = _Reader(group)
         try:

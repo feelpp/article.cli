@@ -12,6 +12,7 @@ import pytest
 import requests
 
 from article_cli.cli import main
+from article_cli.zotero_collections import group_items
 
 BASE = ["bib", "update", "--format", "csl-json", "--lock", "keys.json"]
 LOCAL = [*BASE, "--from-csl", "input.json"]
@@ -85,6 +86,16 @@ def test_offline_import_and_freshness() -> None:
         [PAPER, PAPER],
         [PAPER, dict(PAPER, id="other", DOI="doi:10.1234/ab(x)")],
         [dict(PAPER, id="../private")],
+        [dict(PAPER, id=None)],
+        [dict(PAPER, id=True)],
+        [dict(PAPER, author={})],
+        [dict(PAPER, issued={})],
+        [dict(PAPER, DOI="10.1234/invalid%zz")],
+        [dict(PAPER, DOI="10.1234/ab%2528x%2529")],
+        [dict(PAPER, DOI="10.1234/ab%FF")],
+        [dict(PAPER, DOI="", URL="https://host.org:private/value")],
+        [dict(PAPER, DOI="", URL="https://host.org/%zz")],
+        [dict(PAPER, DOI="", URL="https://host.org/%ff")],
         [dict(PAPER, DOI="", URL="https://private@host.org")],
         [dict(PAPER, DOI="", URL="https://host.org/?token=private")],
         [dict(PAPER, title="/Users/private/file")],
@@ -98,7 +109,90 @@ def test_failure_preserves_both_files(bad: list, capsys: pytest.CaptureFixture) 
     before = OUT.read_bytes(), LOCK.read_bytes()
     write(bad)
     assert main(LOCAL) == 1
-    assert "private" not in capsys.readouterr().err
+    captured = capsys.readouterr()
+    assert "private" not in captured.err + captured.out
+    assert (OUT.read_bytes(), LOCK.read_bytes()) == before
+
+
+def test_local_numeric_id_uses_explicit_editorial_key() -> None:
+    """Keep local CSL exports with numeric IDs usable via a citation key."""
+    write([dict(PAPER, id=12, **{"citation-key": "study"})])
+
+    assert main(LOCAL) == 0
+    assert json.loads(LOCK.read_bytes()) == {"local:study": "study"}
+    assert json.loads(OUT.read_bytes())[0]["id"] == "study"
+    assert main(BASE + ["--check"]) == 0
+
+
+@pytest.mark.parametrize(
+    "selection",
+    [
+        ["--group-id", "bad", "--collection", "ROOT0001"],
+        ["--group-id", "42", "--collection", "invalid"],
+        ["--group-id", "42", "--collection-path", "root//child"],
+        ["--group-id", "42", "--collection-path", "/root"],
+    ],
+)
+def test_dry_run_rejects_invalid_selection_without_io(selection: list[str]) -> None:
+    assert main([*BASE, *selection, "--dry-run"]) == 1
+    assert not OUT.exists() and not LOCK.exists()
+
+
+def test_group_items_requires_one_selector_before_reading() -> None:
+    with pytest.raises(ValueError, match="collection"):
+        group_items("42", "ROOT0001", "toolbox", False)
+
+
+def test_valid_dry_run_needs_no_files_or_zotero() -> None:
+    assert main([*ROOT, "--dry-run"]) == 0
+    assert main([*LOCAL, "--dry-run"]) == 0
+    assert not OUT.exists() and not LOCK.exists()
+
+
+def test_retry_after_interrupted_snapshot_write(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Keep earlier citations usable if the second replacement fails."""
+    write([PAPER])
+    assert main(LOCAL) == 0
+    before = OUT.read_bytes()
+    write([PAPER, dict(PAPER, id="second", DOI="")])
+    replace = Path.replace
+
+    def interrupt(source: Path, target: Path) -> Path:
+        if target == OUT:
+            raise OSError("Interrupted snapshot write")
+        return replace(source, target)
+
+    with monkeypatch.context() as context:
+        context.setattr(Path, "replace", interrupt)
+        assert main(LOCAL) == 1
+
+    assert OUT.read_bytes() == before
+    assert json.loads(LOCK.read_bytes()) == {
+        "local:paper": "paper",
+        "local:second": "second",
+    }
+    assert set(Path.cwd().iterdir()) == {
+        p.resolve() for p in (LOCK, OUT, Path("input.json"))
+    }
+    assert main([*BASE, "--check"]) == 0
+    assert main([*LOCAL, "--check"]) == 1
+    assert main(LOCAL) == 0
+    assert [r["id"] for r in json.loads(OUT.read_bytes())] == ["paper", "second"]
+
+
+def test_registry_reserves_a_removed_item_key() -> None:
+    """A later Zotero item cannot silently take over a removed citation."""
+    original = dict(PAPER, id="groups/42/items/ITEM0001", **{"citation-key": "study"})
+    write([original])
+    assert main(LOCAL) == 0
+    write([dict(PAPER, id="other", DOI="")])
+    assert main(LOCAL) == 0
+    before = OUT.read_bytes(), LOCK.read_bytes()
+
+    write([dict(original, id="groups/42/items/ITEM0002")])
+    assert main(LOCAL) == 1
     assert (OUT.read_bytes(), LOCK.read_bytes()) == before
 
 

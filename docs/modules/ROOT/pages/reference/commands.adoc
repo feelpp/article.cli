@@ -39,6 +39,12 @@ article-cli bib update --include-local --merged-output references.all.bib
 
 BibTeX remains the default. For Antora, import a CSL JSON array offline
 or refresh from a single group collection and its descendants.
+Try this minimal `export.json` in an empty directory.
+
+[source,json]
+----
+[{"id":"cahn1961","type":"article-journal","title":"On spinodal decomposition","DOI":"10.1016/0001-6160(61)90182-1"}]
+----
 
 [source,bash]
 ----
@@ -48,7 +54,11 @@ article-cli bib update --format csl-json --from-csl export.json --output "$out" 
 article-cli bib update --format csl-json --output "$out" --lock "$keys" --check
 ----
 
-The second command checks the snapshot offline. To check upstream freshness,
+The first command registers `local:cahn1961` as `cahn1961`.
+The second checks the snapshot and registry offline.
+It exits with code 0 on success and 1 on a difference or error.
+Use `--dry-run` to validate the plan without reading the export or Zotero.
+To check upstream freshness,
 add `--group-id 4678293 --collection "$COLLECTION_KEY" --recursive` to it.
 Remove `--check` to write the refresh. Use `--collection-path` instead of
 `--collection` for an exact, unambiguous path. Group reads start anonymously
@@ -112,8 +122,8 @@ article-cli list --count 10
 article-cli delete v1
 ----
 
-The `version` command refreshes `gitinfo2`'s `gitHeadLocal.gin` for LaTeX or
-`gitHeadLocal.json` for Typst. Use `\usepackage[local]{gitinfo2}` in LaTeX,
+The `version` command refreshes `gitHeadLocal.gin` for LaTeX or
+`gitHeadLocal.json` for Typst. Use `+\usepackage[local]{gitinfo2}+` in LaTeX,
 or `#let git = json("gitHeadLocal.json")` and `#git.description` in Typst.
 The snapshot stays usable when Git is unavailable in an extracted bundle.
 `version --dry-run` leaves metadata unchanged; `release` refreshes it before and after tagging.
