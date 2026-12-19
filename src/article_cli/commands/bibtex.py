@@ -25,10 +25,25 @@ def add_parser(subparsers: Any) -> None:
 
     update_parser = bib_subparsers.add_parser(
         "update",
-        help="Update BibTeX from Zotero",
-        description="Update BibTeX references from Zotero.",
+        help="Update BibTeX or a CSL JSON snapshot",
+        description="Update references from Zotero or import local CSL JSON.",
     )
     _add_update_arguments(update_parser)
+    update_parser.add_argument(
+        "--format", choices=["bibtex", "csl-json"], default="bibtex"
+    )
+    update_parser.add_argument(
+        "--from-csl", help="Import a local CSL JSON array offline"
+    )
+    update_parser.add_argument(
+        "--collection-path", help="Resolve a group path such as toolbox/cfpdes"
+    )
+    update_parser.add_argument(
+        "--recursive", action="store_true", help="Include child collections in CSL JSON"
+    )
+    update_parser.add_argument(
+        "--lock", help="Editorial key registry outside Antora modules"
+    )
     update_parser.set_defaults(handler=run)
 
     alias_parser = subparsers.add_parser(
@@ -49,7 +64,7 @@ def _add_update_arguments(parser: argparse.ArgumentParser) -> None:
         "--collection",
         help="Zotero collection or subcollection key to export",
     )
-    parser.add_argument("--output", default=None, help="Output BibTeX file")
+    parser.add_argument("--output", default=None, help="Output bibliography file")
     parser.add_argument(
         "--local-file",
         help="Local BibTeX file with manual entries (default: local_references.bib)",

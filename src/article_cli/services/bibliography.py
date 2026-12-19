@@ -9,6 +9,7 @@ from typing import Any, Callable
 from ..config import Config
 from ..reporting import print_info, print_success
 from ..zotero import ZoteroBibTexUpdater
+from .snapshot import update_snapshot
 
 
 @dataclass(frozen=True)
@@ -36,6 +37,13 @@ class BibliographyService:
 
     def update(self, args: Any, options: BibliographyUpdateOptions) -> bool:
         """Validate config and update bibliography data."""
+        if getattr(args, "format", None) == "csl-json":
+            return update_snapshot(args, dry_run=options.dry_run, check=options.check)
+        if any(
+            getattr(args, name, None)
+            for name in ("from_csl", "lock", "collection_path", "recursive")
+        ):
+            raise ValueError("CSL options require --format csl-json")
         zotero_config = self.config.validate_zotero_config(args)
 
         if options.dry_run:

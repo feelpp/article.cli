@@ -129,7 +129,7 @@ The generated site is written to `build/site`.
 
 ### Environment Variables
 
-- `ZOTERO_API_KEY`: Your Zotero API key (required for bibliography updates)
+- `ZOTERO_API_KEY`: Required for BibTeX updates. CSL group reads try anonymous access first.
 - `ZOTERO_USER_ID`: Your Zotero user ID (alternative to group ID)
 - `ZOTERO_GROUP_ID`: Your Zotero group ID (alternative to user ID)
 
@@ -275,6 +275,46 @@ article-cli bib update --no-backup
 # Deprecated alias retained for compatibility
 article-cli update-bibtex
 ```
+
+#### Offline bibliographies for Antora
+
+BibTeX remains the default. Start with a local CSL JSON array in `export.json`.
+Use an editorial `id` such as `cahn1961` or a Zotero group item URI. Supply
+a title and CSL type. For other IDs, supply an explicit stable `citation-key`.
+Review metadata before committing the snapshot.
+
+```bash
+out=toolboxes/modules/ROOT/partials/references.csl.json
+keys=toolboxes/references.lock.json
+article-cli bib update --format csl-json --from-csl export.json --output "$out" --lock "$keys"
+article-cli bib update --format csl-json --check --output "$out" --lock "$keys"
+```
+
+The second command checks canonical bytes and registered keys offline.
+With a source, `--check` compares against that source without writing
+(exit 1 for differences or errors). `--dry-run` only checks the plan.
+Keep both files in version control. Only cite the public ID in AsciiDoc,
+for example `cite:cahn1961[]`, with one `references::[]` block per citing page.
+The site needs the Feel++ citations extension. Site builds never run a refresh.
+
+To refresh from a group, select a root by key. For example, try the public
+DG collection in a separate directory.
+
+```bash
+article-cli bib update --format csl-json --group-id 4678293 --collection EENQSASP \
+  --recursive --output dg.csl.json --lock dg.lock.json
+```
+
+Alternatively use `--collection-path toolbox/cfpdes/cahn-hilliard` once the
+hierarchy exists. Each segment must match one child exactly. Use a collection
+key for names containing slashes or to survive renames. Recursive reads include
+the root. The first ID comes from the citation key or `z` plus the item key.
+IDs start with an ASCII letter followed by letters, digits, dots, underscores
+or hyphens. To migrate a local ID, replace its `local:cahn1961` registry key
+with the verified `groups/4678293/items/XXXXXXXX` identity, keeping the value.
+Review removals and resolve duplicate IDs or normalized DOIs before syncing.
+Use public HTTPS links without credentials, queries or fragments. The exporter
+prefers a DOI and omits notes, attachments, annotations and private fields.
 
 ### LaTeX Compilation
 
@@ -535,7 +575,7 @@ Use `[tool.article-cli.release] tag_policy = "semver"` when a repository must re
 
 - Python 3.11+
 - Git repository with gitinfo2 package (for LaTeX integration)
-- Zotero account with API access (for bibliography features)
+- Zotero account with API access for BibTeX updates or private collections
 - Typst CLI (for Typst compilation) - install from https://typst.app/
 - Node.js 20+ for building the Antora documentation site
 
