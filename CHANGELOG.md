@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-19
+
+### Added
+- Import a local CSL JSON export or synchronize a Zotero group collection with `article-cli bib update --format csl-json`. BibTeX remains the default.
+- Select a collection by key or exact path and include descendants with `--recursive`. A registry keeps citation keys stable across edits and moves.
+- Check a component bibliography offline with `--check` or provide a source to compare it with the current export. Duplicate citation keys, duplicate normalized DOIs and incomplete reads stop the update before it writes either file.
+
 ## [2.1.0] - 2026-10-30
 
 ### Added
@@ -237,6 +244,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `article-cli config show` - Show current configuration
 - `article-cli config create` - Create sample configuration
 
+[2.2.0]: https://github.com/feelpp/article.cli/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/feelpp/article.cli/compare/v2.0.1...v2.1.0
 [1.4.0]: https://github.com/feelpp/article.cli/releases/tag/v1.4.0
 [1.3.2]: https://github.com/feelpp/article.cli/releases/tag/v1.3.2

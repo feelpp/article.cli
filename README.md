@@ -606,6 +606,11 @@ MIT License - see LICENSE file for details.
 
 ## Changelog
 
+### v2.2.0
+- Import CSL JSON or synchronize a Zotero collection tree for Antora
+- Keep stable citation keys and check the bibliography offline with `bib update --format csl-json --check`
+- Continue using BibTeX by default
+
 ### v2.1.0
 - Require Python 3.11+ and use its built-in TOML parser
 - Add LaTeX and Typst submission bundles and portable paper version metadata
