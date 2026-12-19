@@ -18,7 +18,7 @@ from .paper_version import GitSnapshot, read_git_snapshot, write_typst_snapshot
 from .template_renderer import TEMPLATE_VERSION, TemplateRenderer
 from .reporting import print_error, print_info, print_success
 
-ARTICLE_CLI_MIN_VERSION = "2.1.0"
+ARTICLE_CLI_MIN_VERSION = "2.2.0"
 ARTICLE_TEMPLATES = {
     ("article", "default"): "article/main.tex.j2",
     ("article", "lncs"): "article/lncs.tex.j2",

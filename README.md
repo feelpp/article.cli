@@ -129,7 +129,7 @@ The generated site is written to `build/site`.
 
 ### Environment Variables
 
-- `ZOTERO_API_KEY`: Your Zotero API key (required for bibliography updates)
+- `ZOTERO_API_KEY`: Required for BibTeX updates. CSL group reads try anonymous access first.
 - `ZOTERO_USER_ID`: Your Zotero user ID (alternative to group ID)
 - `ZOTERO_GROUP_ID`: Your Zotero group ID (alternative to user ID)
 
@@ -275,6 +275,59 @@ article-cli bib update --no-backup
 # Deprecated alias retained for compatibility
 article-cli update-bibtex
 ```
+
+#### Offline bibliographies for Antora
+
+BibTeX remains the default. Start with a local CSL JSON array in `export.json`.
+For a minimal example, save this array as `export.json` in an empty directory.
+
+```json
+[{"id":"cahn1961","type":"article-journal","title":"On spinodal decomposition","DOI":"10.1016/0001-6160(61)90182-1"}]
+```
+
+Each entry needs a title, a CSL type and an ID. Use an editorial ID or a
+Zotero group item URI. For numeric IDs, supply a stable `citation-key`.
+Review the metadata before committing the snapshot.
+
+```bash
+out=toolboxes/modules/ROOT/partials/references.csl.json
+keys=toolboxes/references.lock.json
+article-cli bib update --format csl-json --from-csl export.json --output "$out" --lock "$keys"
+article-cli bib update --format csl-json --check --output "$out" --lock "$keys"
+```
+
+The first command creates the snapshot and registers `local:cahn1961` as
+`cahn1961`. The second checks canonical bytes and registered keys offline.
+With a source, `--check` compares against that source without writing
+(exit 1 for differences or errors). `--dry-run` only checks the plan.
+Keep both files in version control. Only cite the public ID in AsciiDoc,
+for example `cite:cahn1961[]`, with one `references::[]` block per citing page.
+Use [the Feel++ citations extension](https://github.com/feelpp/feelpp-asciidoctor-extensions/releases/tag/v1.2.0)
+to render references. The [site-wide cited works index](https://github.com/feelpp/feelpp-antora-extensions/releases/tag/v1.2.0)
+is optional. Site builds never run a refresh.
+
+To refresh from a group, select a root by key. For example, try the public
+DG collection in a separate directory.
+
+```bash
+article-cli bib update --format csl-json --group-id 4678293 --collection EENQSASP \
+  --recursive --output dg.csl.json --lock dg.lock.json
+```
+
+Alternatively use `--collection-path toolbox/cfpdes/cahn-hilliard` once the
+hierarchy exists. Each segment must match one child exactly. Use a collection
+key for names containing slashes or to survive renames. Recursive reads include
+the root. The first ID comes from the citation key or `z` plus the item key.
+IDs start with an ASCII letter followed by letters, digits, dots, underscores
+or hyphens. To migrate a local ID, replace its `local:cahn1961` registry key
+with the verified `groups/4678293/items/XXXXXXXX` identity, keeping the value.
+Review removals and resolve duplicate IDs or normalized DOIs before syncing.
+Use public HTTPS links without credentials, queries or fragments. The exporter
+prefers a DOI and omits notes, attachments, annotations and private fields.
+Use plain DOIs or a single layer of URL encoding. Malformed escapes and
+residual percent signs in DOIs fail validation. A failed validation leaves
+both files unchanged. Each file is replaced atomically, starting with the
+registry. If the second replacement fails, rerun the update to finish it.
 
 ### LaTeX Compilation
 
@@ -535,7 +588,7 @@ Use `[tool.article-cli.release] tag_policy = "semver"` when a repository must re
 
 - Python 3.11+
 - Git repository with gitinfo2 package (for LaTeX integration)
-- Zotero account with API access (for bibliography features)
+- Zotero account with API access for BibTeX updates or private collections
 - Typst CLI (for Typst compilation) - install from https://typst.app/
 - Node.js 20+ for building the Antora documentation site
 
@@ -552,6 +605,11 @@ MIT License - see LICENSE file for details.
 5. Open a Pull Request
 
 ## Changelog
+
+### v2.2.0
+- Import CSL JSON or synchronize a Zotero collection tree for Antora
+- Keep stable citation keys and check the bibliography offline with `bib update --format csl-json --check`
+- Continue using BibTeX by default
 
 ### v2.1.0
 - Require Python 3.11+ and use its built-in TOML parser

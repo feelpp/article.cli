@@ -9,6 +9,7 @@ from typing import Any, Callable
 from ..config import Config
 from ..reporting import print_info, print_success
 from ..zotero import ZoteroBibTexUpdater
+from .snapshot import update_snapshot
 
 
 @dataclass(frozen=True)
@@ -35,7 +36,20 @@ class BibliographyService:
         self.updater_cls = updater_cls
 
     def update(self, args: Any, options: BibliographyUpdateOptions) -> bool:
-        """Validate config and update bibliography data."""
+        """Apply the requested update, defaulting to the BibTeX configuration.
+
+        CSL JSON uses only explicit sources and paths from the command line.
+        A check compares without writing. A dry run validates the plan only.
+        Return False for stale files or a failed update. Invalid CSL input
+        raises ValueError and unavailable group reads raise RuntimeError.
+        """
+        if getattr(args, "format", None) == "csl-json":
+            return update_snapshot(args, dry_run=options.dry_run, check=options.check)
+        if any(
+            getattr(args, name, None)
+            for name in ("from_csl", "lock", "collection_path", "recursive")
+        ):
+            raise ValueError("CSL options require --format csl-json")
         zotero_config = self.config.validate_zotero_config(args)
 
         if options.dry_run:

@@ -64,7 +64,7 @@ Examples:
   %(prog)s install-theme --list           # List available themes
 
 Environment variables:
-  ZOTERO_API_KEY    : Your Zotero API key (required for bib update)
+  ZOTERO_API_KEY    : Required for BibTeX, optional for private CSL reads
   ZOTERO_USER_ID    : Your Zotero user ID
   ZOTERO_GROUP_ID   : Your Zotero group ID
         """,
@@ -160,7 +160,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 1
 
     try:
-        quiet_config = args.command == "doctor" and bool(getattr(args, "json", False))
+        quiet_config = (
+            args.command == "doctor" and bool(getattr(args, "json", False))
+        ) or getattr(args, "format", None) == "csl-json"
         config = Config(args.config, quiet=quiet_config)
     except Exception as e:
         print_error(f"Configuration error: {e}")
