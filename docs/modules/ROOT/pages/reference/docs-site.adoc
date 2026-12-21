@@ -1,36 +1,33 @@
 = Documentation Site
 :description: Build and publish the Antora documentation site.
 
-The documentation site is built with Antora and the Feel++ Antora UI bundle.
+Antora builds the guide and Pagefind indexes its text, including command examples.
 
 == Local Build
 
 [source,console]
 ----
-npm install
+npm ci
 npm run docs:build
+npm run check:search
 ----
 
 The site is generated in `build/site`.
 
-Preview locally with:
+Serve the site over HTTP so the browser can load the search index.
 
 [source,console]
 ----
 npm run docs:preview
 ----
 
+From a tutorial, search for a phrase from a command example and open the matching section.
+
 == Playbook
 
-The root `antora-playbook.yml` points to the local `docs` component and uses the Feel++ UI bundle:
-
-[source,yaml]
-----
-ui:
-  bundle:
-    url: https://github.com/feelpp/antora-ui/releases/download/v0.52/ui-bundle.zip
-    snapshot: true
-----
+The root `antora-playbook.yml` loads the local `docs` component, the shared Feel++ UI bundle and the Pagefind extension.
+The generated index lives under `build/site/pagefind/`.
+Publish it alongside the HTML so that search also works on nested pages under `/article.cli/`.
 
 == Component Layout
 
@@ -47,4 +44,4 @@ docs/
 == Publishing
 
 The `docs.yml` GitHub Actions workflow builds the site and deploys `build/site` to GitHub Pages on pushes to `main`.
-Pull requests build the site without deploying it.
+Pull requests build the site and check the index and section links before deployment.

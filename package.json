@@ -5,12 +5,14 @@
   "description": "Antora documentation site for article-cli",
   "scripts": {
     "docs:build": "antora antora-playbook.yml",
+    "check:search": "node docs/check-search.mjs",
     "docs:clean": "rm -rf build/site .cache/antora",
     "docs:preview": "http-server build/site -c-1"
   },
   "devDependencies": {
     "@antora/cli": "3.2.3",
     "@antora/site-generator": "3.2.3",
+    "@feelpp/antora-extensions": "1.3.0",
     "handlebars-utils": "1.0.6",
     "http-server": "14.1.1"
   }
