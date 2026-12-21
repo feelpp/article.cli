@@ -9,13 +9,42 @@ content:
       branches: HEAD
       start_path: docs
 
+asciidoc:
+  attributes:
+    page-origin-url: https://github.com/feelpp/article.cli
+
+antora:
+  extensions:
+    - require: '@feelpp/antora-extensions/src/pagefind'
+      pagefind:
+        force_language: en
+
 ui:
   bundle:
-    url: https://github.com/feelpp/antora-ui/releases/download/v0.52/ui-bundle.zip
-    snapshot: true
+    url: https://github.com/feelpp/antora-ui/releases/download/v0.65.0/ui-bundle.zip
+  supplemental_files:
+    - path: partials/article-404.hbs
+      contents: |
+        <article class="doc">
+          <h1 class="page">Page not found</h1>
+          <p>Search this guide or <a href="{{{relativize site.homeUrl}}}">return to the {{site.title}} start page</a>.</p>
+        </article>
+    - path: partials/footer-content.hbs
+      contents: |
+        <footer class="footer">
+          <div class="container footer-terms">
+            <span>© {{year}} Cemosis, Université de Strasbourg</span>
+            <nav class="footer-terms-links" aria-label="Footer">
+              <a href="{{{relativize site.homeUrl}}}">{{site.title}} guide</a>
+              <a href="https://github.com/feelpp/article.cli">Source code</a>
+              <a href="https://github.com/feelpp/article.cli/issues">Report an issue</a>
+            </nav>
+          </div>
+        </footer>
 
 output:
   dir: build/site
+  clean: true
 
 runtime:
   cache_dir: .cache/antora
